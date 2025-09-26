@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sentient Snake</title>
+  <style>
+    :root{
+      --bg:#000000; /* black */
+      --accent:#ff6a00; /* orange */
+      --muted:#111;
+      --panel:#0d0d0d;
+      --glass: rgba(255,255,255,0.04);
+    }
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Arial; background:linear-gradient(180deg,var(--bg),#050505); color:#fff;}
+    .wrap{
+      min-height:100%;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box;
+    }
+    .card{
+      width:960px;max-width:98vw;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,0.6);
+      display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;justify-content:center;
+    }
+    .game-area{
+      background:var(--panel);border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px;
+    }
+    .playbox{
+      width:640px;height:640px;max-width:64vmin;max-height:64vmin;background:var(--muted);border-radius:10px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border:4px solid rgba(255,255,255,0.04);
+    }
+    canvas{background:var(--bg);display:block;border-radius:6px}
+    .badge{
+      position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;padding:6px 12px;border-radius:999px;background:linear-gradient(90deg,var(--accent),#ff8b3a);color:#0b0b0b;font-weight:700;font-size:14px;letter-spacing:1px;box-shadow:0 6px 18px rgba(255,106,0,0.12);
+    }
+    .controls{display:flex;flex-direction:column;gap:8px;padding:6px 4px;min-width:260px}
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:8px}
+    .row{display:flex;align-items:center;justify-content:space-between}
+    .title{font-size:18px;font-weight:700;color:var(--accent);}
+    .muted{color:#9b9b9b;font-size:13px}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.08);padding:8px 12px;border-radius:8px;color:#fff;cursor:pointer}
+    .btn.primary{background:var(--accent);color:#0b0b0b;border:0}
+    .score{font-size:20px;font-weight:700;color:var(--accent)}
+    .hint{font-size:13px;color:#bdbdbd}
+    /* Mobile controls */
+    .dpad{display:none;position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:8}
+    .dpad .row{display:flex;gap:10px}
+    .dpad button{width:56px;height:56px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);color:#fff;font-size:18px}
+    @media (max-width:720px){
+      .card{flex-direction:column;align-items:center}
+      .controls{min-width:unset;width:92vw}
+      .dpad{display:block}
+    }
+    .footer{font-size:12px;color:#bdbdbd;text-align:center;margin-top:8px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="game-area">
+        <div class="playbox">
+          <div class="badge">sentient</div>
+          <canvas id="board" width="640" height="640" aria-label="Sentient Snake game"></canvas>
+        </div>
+        <div class="footer">Use arrow keys or WASD — tap arrows on mobile. Eat the orange food. Don’t hit walls or yourself.</div>
+      </div>
+
+      <div class="controls">
+        <div class="panel">
+          <div class="row"><div class="title">Sentient Snake</div><div class="score" id="score">Score: 0</div></div>
+          <div style="height:10px"></div>
+          <div class="muted">Classic snake / Xenzia-like gameplay wrapped in a bold orange & black theme.</div>
+          <div style="height:12px"></div>
+          <div class="row" style="gap:8px">
+            <button class="btn" id="startBtn">Start</button>
+            <button class="btn" id="pauseBtn">Pause</button>
+            <button class="btn" id="resetBtn">Reset</button>
+            <button class="btn primary" id="speedBtn">Speed: 8</button>
+          </div>
+          <div style="height:8px"></div>
+          <div class="muted">Controls: Arrow keys / WASD. Mobile D-pad shown at bottom on phones.</div>
+        </div>
+        <div style="height:8px"></div>
+        <div class="panel">
+          <div class="muted">Tips</div>
+          <ul style="margin:8px 0 0 18px;color:#ddd">
+            <li>Collect food to grow and score points.</li>
+            <li>Avoid wall collisions & running into yourself.</li>
+            <li>Higher speed increases challenge and score multiplier.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- mobile dpad -->
+      <div class="dpad" id="dpad">
+        <div class="row">
+          <div style="width:56px"></div>
+          <div><button data-dir="up">▲</button></div>
+          <div style="width:56px"></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div><button data-dir="left">◀</button></div>
+          <div><button data-dir="down">▼</button></div>
+          <div><button data-dir="right">▶</button></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const speedBtn = document.getElementById('speedBtn');
+
+  const TILE_COUNT = 20; // grid 20x20
+  let tileSize = canvas.width / TILE_COUNT;
+  let speed = 8; // ticks per second
+
+  let snake = [{x:9,y:9}];
+  let dir = {x:0,y:0};
+  let nextDir = {x:0,y:0};
+  let food = {x:5,y:5};
+  let running = false;
+  let gameInterval = null;
+  let score = 0;
+
+  function reset(){
+    snake = [{x:9,y:9}];
+    dir = {x:0,y:0};
+    nextDir = {x:0,y:0};
+    placeFood();
+    score = 0;
+    updateScore();
+    running = false;
+    clearInterval(gameInterval);
+    draw();
+  }
+
+  function start(){
+    if(running) return;
+    running = true;
+    clearInterval(gameInterval);
+    gameInterval = setInterval(tick, 1000 / speed);
+  }
+  function pause(){
+    running = false;
+    clearInterval(gameInterval);
+  }
+  function setSpeed(v){
+    speed = v;
+    speedBtn.textContent = 'Speed: ' + v;
+    if(running){
+      clearInterval(gameInterval);
+      gameInterval = setInterval(tick, 1000 / speed);
+    }
+  }
+
+  function updateScore(){
+    scoreEl.textContent = 'Score: ' + score;
+  }
+
+  function placeFood(){
+    let found = false;
+    while(!found){
+      const x = Math.floor(Math.random()*TILE_COUNT);
+      const y = Math.floor(Math.random()*TILE_COUNT);
+      if(!snake.some(s=>s.x===x && s.y===y)){
+        food = {x,y}; found=true;
+      }
+    }
+  }
+
+  function tick(){
+    // apply nextDir if valid
+    if((nextDir.x !== -dir.x || nextDir.y !== -dir.y) ) dir = {...nextDir};
+    if(dir.x === 0 && dir.y === 0) { draw(); return; }
+
+    const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+    // wall collision -> game over
+    if(head.x < 0 || head.x >= TILE_COUNT || head.y < 0 || head.y >= TILE_COUNT){
+      // game over
+      pause();
+      flashGameOver();
+      return;
+    }
+
+    // self collision
+    if(snake.some(s => s.x === head.x && s.y === head.y)){
+      pause();
+      flashGameOver();
+      return;
+    }
+
+    snake.unshift(head);
+
+    // eat
+    if(head.x === food.x && head.y === food.y){
+      score += 10 * speed; // higher speed => higher reward
+      updateScore();
+      placeFood();
+    } else {
+      snake.pop();
+    }
+
+    draw();
+  }
+
+  function flashGameOver(){
+    // quick flash of canvas border
+    const el = canvas;
+    const prev = el.style.boxShadow;
+    el.style.boxShadow = '0 0 0 6px rgba(255,0,0,0.12)';
+    setTimeout(()=>el.style.boxShadow = prev, 400);
+  }
+
+  function draw(){
+    // clear
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#000';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    tileSize = canvas.width / TILE_COUNT;
+
+    // draw grid subtle
+    ctx.strokeStyle = 'rgba(255,255,255,0.02)';
+    ctx.lineWidth = 1;
+    for(let i=0;i<=TILE_COUNT;i++){
+      // vertical
+      ctx.beginPath();ctx.moveTo(i*tileSize,0);ctx.lineTo(i*tileSize,canvas.height);ctx.stroke();
+      // horizontal
+      ctx.beginPath();ctx.moveTo(0,i*tileSize);ctx.lineTo(canvas.width,i*tileSize);ctx.stroke();
+    }
+
+    // draw food
+    drawRect(food.x, food.y, '#ff8b3a');
+
+    // draw snake body
+    for(let i=snake.length-1;i>=0;i--){
+      const s = snake[i];
+      const shade = i===0? '#ff6a00' : `rgba(255,106,0,${0.45 - Math.min(0.35, i*0.02)})`;
+      drawRect(s.x,s.y, shade, i===0);
+    }
+  }
+
+  function drawRect(gridX, gridY, color, head=false){
+    const pad = Math.floor(tileSize*0.06);
+    const x = gridX * tileSize + pad;
+    const y = gridY * tileSize + pad;
+    const size = tileSize - pad*2;
+    // body
+    ctx.fillStyle = color;
+    roundRect(ctx, x, y, size, size, 6);
+    ctx.fill();
+    // head eye
+    if(head){
+      ctx.fillStyle = '#0b0b0b';
+      const e = Math.max(2, Math.floor(size*0.12));
+      ctx.fillRect(x + e, y + e, e, e);
+      ctx.fillRect(x + size - e*2, y + e, e, e);
+    }
+  }
+
+  // rounded rect helper
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // input handling
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if(k === 'arrowup' || k === 'w') nextDir = {x:0,y:-1};
+    if(k === 'arrowdown' || k === 's') nextDir = {x:0,y:1};
+    if(k === 'arrowleft' || k === 'a') nextDir = {x:-1,y:0};
+    if(k === 'arrowright' || k === 'd') nextDir = {x:1,y:0};
+    if(k === ' '){ if(running) pause(); else start(); }
+    if(k === 'r'){ reset(); }
+    if(k === '+'){ setSpeed(Math.min(20,speed+1)); }
+    if(k === '-'){ setSpeed(Math.max(2,speed-1)); }
+  });
+
+  // mobile dpad
+  document.getElementById('dpad').addEventListener('click', e=>{
+    const btn = e.target.closest('button');
+    if(!btn) return;
+    const dirName = btn.dataset.dir;
+    if(dirName === 'up') nextDir = {x:0,y:-1};
+    if(dirName === 'down') nextDir = {x:0,y:1};
+    if(dirName === 'left') nextDir = {x:-1,y:0};
+    if(dirName === 'right') nextDir = {x:1,y:0};
+  });
+
+  // UI buttons
+  startBtn.addEventListener('click', start);
+  pauseBtn.addEventListener('click', pause);
+  resetBtn.addEventListener('click', reset);
+  speedBtn.addEventListener('click', ()=>{
+    const newSpeed = speed >= 16 ? 4 : speed + 2;
+    setSpeed(newSpeed);
+  });
+
+  // keyboard hints: show dpad on small screens
+  function fitCanvas(){
+    const box = canvas.parentElement.getBoundingClientRect();
+    const size = Math.min(box.width - 16, window.innerHeight*0.66);
+    canvas.width = size; canvas.height = size;
+    tileSize = canvas.width / TILE_COUNT;
+    draw();
+  }
+  window.addEventListener('resize', fitCanvas);
+
+  // initial
+  reset();
+  fitCanvas();
+
+})();
+</script>
+</body>
+</html>
